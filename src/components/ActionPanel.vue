@@ -4,6 +4,9 @@
     <div v-if="isNight" class="night-warning">
       <span>🌙 夜晚无法外出活动，请保持温暖！</span>
     </div>
+    <div v-if="weatherMultiplier !== 1" class="weather-hint" :class="{ danger: weatherMultiplier >= 2 }">
+      <span>⚡ 当前天气：消耗 x{{ weatherMultiplier }}</span>
+    </div>
     <div class="actions-grid">
       <button 
         class="action-btn" 
@@ -12,7 +15,7 @@
       >
         <span class="btn-icon">🪓</span>
         <span class="btn-text">砍柴</span>
-        <span class="btn-cost">-5 体温</span>
+        <span class="btn-cost">-{{ formatCost(5) }} 体温</span>
       </button>
       <button 
         class="action-btn" 
@@ -21,7 +24,7 @@
       >
         <span class="btn-icon">🏹</span>
         <span class="btn-text">狩猎</span>
-        <span class="btn-cost">-8 体温</span>
+        <span class="btn-cost">-{{ formatCost(8) }} 体温</span>
         <span class="btn-hint">成功率: {{ Math.round(huntRate * 100) }}%</span>
       </button>
       <button 
@@ -31,7 +34,7 @@
       >
         <span class="btn-icon">🔨</span>
         <span class="btn-text">制作工具</span>
-        <span class="btn-cost">-6 体温</span>
+        <span class="btn-cost">-{{ formatCost(6) }} 体温</span>
         <span class="btn-hint">需要: 2🪵 + 1🦊</span>
       </button>
       <button 
@@ -59,16 +62,22 @@
 </template>
 
 <script setup>
-defineProps({
+const props = defineProps({
   isNight: { type: Boolean, default: false },
   gameOver: { type: Boolean, default: false },
   canFire: { type: Boolean, default: false },
   canCraft: { type: Boolean, default: false },
   huntRate: { type: Number, default: 0.3 },
-  food: { type: Number, default: 0 }
+  food: { type: Number, default: 0 },
+  weatherMultiplier: { type: Number, default: 1 }
 })
 
 defineEmits(['chop', 'hunt', 'craft', 'fire', 'eat'])
+
+function formatCost(base) {
+  const cost = base * props.weatherMultiplier
+  return Number.isInteger(cost) ? cost : cost.toFixed(1)
+}
 </script>
 
 <style scoped>
@@ -97,6 +106,30 @@ defineEmits(['chop', 'hunt', 'craft', 'fire', 'eat'])
   text-align: center;
   color: #a0c4ff;
   font-size: 14px;
+}
+
+.weather-hint {
+  background: rgba(241, 196, 15, 0.3);
+  border: 1px solid rgba(241, 196, 15, 0.5);
+  border-radius: 10px;
+  padding: 8px;
+  margin-bottom: 15px;
+  text-align: center;
+  color: #f1c40f;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.weather-hint.danger {
+  background: rgba(231, 76, 60, 0.3);
+  border-color: rgba(231, 76, 60, 0.6);
+  color: #e74c3c;
+  animation: pulse-weather 1s ease-in-out infinite;
+}
+
+@keyframes pulse-weather {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
 }
 
 .actions-grid {

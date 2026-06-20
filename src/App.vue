@@ -1,6 +1,6 @@
 <template>
   <div class="game-container" :class="gameBgClass">
-    <div v-if="isBlizzard" class="snow-overlay"></div>
+    <div v-if="showSnowOverlay" class="snow-overlay" :class="snowIntensityClass"></div>
     
     <header class="game-header">
       <h1 class="game-title">❄️ 雪地生存 ❄️</h1>
@@ -23,6 +23,8 @@
           :isDay="isDay" 
           :dayCount="dayCount"
           :isBlizzard="isBlizzard"
+          :weatherInfo="weatherInfo"
+          :weatherDaysRemaining="weatherDaysRemaining"
         />
       </div>
 
@@ -65,6 +67,7 @@
             :canCraft="wood >= 2 && hide >= 1"
             :huntRate="huntSuccessRate"
             :food="food"
+            :weatherMultiplier="weatherMultiplier"
             @chop="handleChop"
             @hunt="handleHunt"
             @craft="handleCraft"
@@ -116,6 +119,10 @@ const {
   isNight,
   dayCount,
   isBlizzard,
+  currentWeather,
+  weatherInfo,
+  weatherMultiplier,
+  weatherDaysRemaining,
   gameOver,
   gameOverReason,
   actionLog,
@@ -150,12 +157,28 @@ const {
 
 const saveSlots = computed(() => getSaveSlots())
 
-const gameBgClass = computed(() => ({
-  'day-bg': isDay.value && !isBlizzard.value,
-  'night-bg': isNight.value && !isBlizzard.value,
-  'blizzard-day-bg': isDay.value && isBlizzard.value,
-  'blizzard-night-bg': isNight.value && isBlizzard.value
-}))
+const showSnowOverlay = computed(() => {
+  return currentWeather.value === 'lightSnow' || 
+         currentWeather.value === 'blizzard' || 
+         currentWeather.value === 'extremeCold'
+})
+
+const snowIntensityClass = computed(() => {
+  switch (currentWeather.value) {
+    case 'lightSnow': return 'snow-light'
+    case 'blizzard': return 'snow-heavy'
+    case 'extremeCold': return 'snow-extreme'
+    default: return ''
+  }
+})
+
+const gameBgClass = computed(() => {
+  const timeOfDay = isDay.value ? 'day' : 'night'
+  const weatherClass = weatherInfo.value.bgClass
+  return {
+    [`${timeOfDay}-${weatherClass}-bg`]: true
+  }
+})
 
 function getHeatGradient() {
   if (heat.value > 60) return 'linear-gradient(to right, #ff6600, #ffcc00)'
@@ -247,20 +270,44 @@ watch(isDanger, (newVal) => {
   overflow-x: hidden;
 }
 
-.day-bg {
+.day-sunny-bg {
   background: linear-gradient(180deg, #87CEEB 0%, #B0E0E6 50%, #E0F7FA 100%);
 }
 
-.night-bg {
+.night-sunny-bg {
   background: linear-gradient(180deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
 }
 
-.blizzard-day-bg {
+.day-cloudy-bg {
+  background: linear-gradient(180deg, #87a6c4 0%, #a8c0d8 50%, #c8d8e8 100%);
+}
+
+.night-cloudy-bg {
+  background: linear-gradient(180deg, #1a1a2e 0%, #252545 50%, #2d2d50 100%);
+}
+
+.day-light-snow-bg {
+  background: linear-gradient(180deg, #7b8fa3 0%, #9fb0c2 50%, #c0ccdb 100%);
+}
+
+.night-light-snow-bg {
+  background: linear-gradient(180deg, #15152a 0%, #1e1e3a 50%, #282848 100%);
+}
+
+.day-blizzard-bg {
   background: linear-gradient(180deg, #6b7b8c 0%, #8a9ba8 50%, #a8b5c0 100%);
 }
 
-.blizzard-night-bg {
+.night-blizzard-bg {
   background: linear-gradient(180deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+}
+
+.day-extreme-cold-bg {
+  background: linear-gradient(180deg, #4a6fa5 0%, #6a8fc5 50%, #8ab0e5 100%);
+}
+
+.night-extreme-cold-bg {
+  background: linear-gradient(180deg, #0a0a1a 0%, #0d1b2a 50%, #1b263b 100%);
 }
 
 .snow-overlay {
@@ -271,16 +318,43 @@ watch(isDanger, (newVal) => {
   bottom: 0;
   pointer-events: none;
   z-index: 1;
+  transition: opacity 0.5s ease;
+}
+
+.snow-light {
   background-image: 
-    radial-gradient(circle at 20% 80%, rgba(255,255,255,0.1) 0%, transparent 50%),
-    radial-gradient(circle at 80% 20%, rgba(255,255,255,0.1) 0%, transparent 50%),
-    radial-gradient(circle at 40% 40%, rgba(255,255,255,0.05) 0%, transparent 40%);
-  animation: snowfall 3s linear infinite;
+    radial-gradient(circle at 20% 80%, rgba(255,255,255,0.08) 0%, transparent 50%),
+    radial-gradient(circle at 80% 20%, rgba(255,255,255,0.08) 0%, transparent 50%),
+    radial-gradient(circle at 40% 40%, rgba(255,255,255,0.04) 0%, transparent 40%);
+  animation: snowfall 4s linear infinite;
+}
+
+.snow-heavy {
+  background-image: 
+    radial-gradient(circle at 20% 80%, rgba(255,255,255,0.15) 0%, transparent 50%),
+    radial-gradient(circle at 80% 20%, rgba(255,255,255,0.15) 0%, transparent 50%),
+    radial-gradient(circle at 40% 40%, rgba(255,255,255,0.08) 0%, transparent 40%);
+  animation: snowfall 2s linear infinite;
+}
+
+.snow-extreme {
+  background-image: 
+    radial-gradient(circle at 20% 80%, rgba(255,255,255,0.25) 0%, transparent 50%),
+    radial-gradient(circle at 80% 20%, rgba(255,255,255,0.25) 0%, transparent 50%),
+    radial-gradient(circle at 40% 40%, rgba(255,255,255,0.15) 0%, transparent 40%),
+    radial-gradient(circle at 60% 70%, rgba(255,255,255,0.1) 0%, transparent 30%);
+  animation: snowfall 1.5s linear infinite, snow-extreme-shake 0.3s ease-in-out infinite;
 }
 
 @keyframes snowfall {
-  0% { background-position: 0 0, 0 0, 0 0; }
-  100% { background-position: 50px 100px, -50px 100px, 30px 100px; }
+  0% { background-position: 0 0, 0 0, 0 0, 0 0; }
+  100% { background-position: 50px 100px, -50px 100px, 30px 100px, -20px 100px; }
+}
+
+@keyframes snow-extreme-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
 }
 
 .game-header {

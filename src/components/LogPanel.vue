@@ -120,6 +120,13 @@ defineProps({
   color: #d2b4de;
 }
 
+.log-item.weather {
+  background: rgba(52, 152, 219, 0.3);
+  border-left: 3px solid #3498db;
+  color: #aed6f1;
+  font-weight: bold;
+}
+
 .log-time {
   color: rgba(255, 255, 255, 0.5);
   margin-right: 8px;

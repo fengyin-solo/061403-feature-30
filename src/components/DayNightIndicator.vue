@@ -31,20 +31,23 @@
       <span class="period-text">{{ isDay ? '白天' : '夜晚' }}</span>
       <span class="day-count">第 {{ dayCount }} 天</span>
     </div>
-    <div v-if="isBlizzard" class="blizzard-warning">
-      <svg class="snowflake" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <line x1="12" y1="2" x2="12" y2="22" />
-        <line x1="2" y1="12" x2="22" y2="12" />
-        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
-        <line x1="19.07" y1="4.93" x2="4.93" y2="19.07" />
-      </svg>
-      <span>暴风雪</span>
+    <div class="weather-info" :class="weatherClass">
+      <span class="weather-icon">{{ weatherInfo.icon }}</span>
+      <div class="weather-details">
+        <span class="weather-name">{{ weatherInfo.name }}</span>
+        <span class="weather-days">剩余 {{ weatherDaysRemaining }} 天</span>
+      </div>
+      <div v-if="weatherInfo.multiplier !== 1" class="weather-multiplier">
+        x{{ weatherInfo.multiplier }}
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   isDay: {
     type: Boolean,
     default: true
@@ -56,7 +59,21 @@ defineProps({
   isBlizzard: {
     type: Boolean,
     default: false
+  },
+  weatherInfo: {
+    type: Object,
+    default: () => ({ name: '晴天', icon: '☀️', multiplier: 1 })
+  },
+  weatherDaysRemaining: {
+    type: Number,
+    default: 1
   }
+})
+
+const weatherClass = computed(() => {
+  if (props.weatherInfo.multiplier >= 2) return 'weather-danger'
+  if (props.weatherInfo.multiplier > 1) return 'weather-warning'
+  return 'weather-normal'
 })
 </script>
 
@@ -131,33 +148,71 @@ defineProps({
   color: rgba(255, 255, 255, 0.8);
 }
 
-.blizzard-warning {
+.weather-info {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  background: rgba(231, 76, 60, 0.8);
+  gap: 8px;
+  padding: 8px 12px;
   border-radius: 10px;
-  color: white;
-  font-size: 12px;
+  margin-left: 10px;
+  transition: all 0.3s ease;
+}
+
+.weather-normal {
+  background: rgba(46, 204, 113, 0.3);
+  border: 1px solid rgba(46, 204, 113, 0.5);
+}
+
+.weather-warning {
+  background: rgba(241, 196, 15, 0.3);
+  border: 1px solid rgba(241, 196, 15, 0.5);
+  animation: pulse-warning 2s ease-in-out infinite;
+}
+
+.weather-danger {
+  background: rgba(231, 76, 60, 0.4);
+  border: 1px solid rgba(231, 76, 60, 0.6);
+  animation: pulse-danger 1s ease-in-out infinite;
+}
+
+@keyframes pulse-warning {
+  0%, 100% { box-shadow: 0 0 10px rgba(241, 196, 15, 0.3); }
+  50% { box-shadow: 0 0 20px rgba(241, 196, 15, 0.5); }
+}
+
+@keyframes pulse-danger {
+  0%, 100% { box-shadow: 0 0 10px rgba(231, 76, 60, 0.4); }
+  50% { box-shadow: 0 0 25px rgba(231, 76, 60, 0.7); }
+}
+
+.weather-icon {
+  font-size: 24px;
+}
+
+.weather-details {
+  display: flex;
+  flex-direction: column;
+}
+
+.weather-name {
+  font-size: 14px;
   font-weight: bold;
-  animation: shake 0.5s infinite;
+  color: white;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
 }
 
-.snowflake {
-  width: 16px;
-  height: 16px;
-  animation: rotate-snow 2s linear infinite;
+.weather-days {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
 }
 
-@keyframes rotate-snow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-2px); }
-  75% { transform: translateX(2px); }
+.weather-multiplier {
+  font-size: 14px;
+  font-weight: bold;
+  color: #ff6b6b;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 2px 6px;
+  border-radius: 6px;
+  margin-left: 4px;
 }
 </style>

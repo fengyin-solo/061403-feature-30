@@ -1,5 +1,56 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 
+const WEATHER_TYPES = {
+  sunny: {
+    name: '晴天',
+    icon: '☀️',
+    multiplier: 1,
+    minDays: 1,
+    maxDays: 2,
+    bgClass: 'sunny'
+  },
+  cloudy: {
+    name: '多云',
+    icon: '⛅',
+    multiplier: 1,
+    minDays: 1,
+    maxDays: 2,
+    bgClass: 'cloudy'
+  },
+  lightSnow: {
+    name: '小雪',
+    icon: '🌨️',
+    multiplier: 1.3,
+    minDays: 1,
+    maxDays: 2,
+    bgClass: 'light-snow'
+  },
+  blizzard: {
+    name: '暴风雪',
+    icon: '❄️',
+    multiplier: 2,
+    minDays: 1,
+    maxDays: 3,
+    bgClass: 'blizzard'
+  },
+  extremeCold: {
+    name: '极寒',
+    icon: '🥶',
+    multiplier: 2.5,
+    minDays: 1,
+    maxDays: 2,
+    bgClass: 'extreme-cold'
+  }
+}
+
+const WEATHER_TRANSITIONS = {
+  sunny: { sunny: 0.3, cloudy: 0.4, lightSnow: 0.2, blizzard: 0.08, extremeCold: 0.02 },
+  cloudy: { sunny: 0.25, cloudy: 0.3, lightSnow: 0.3, blizzard: 0.12, extremeCold: 0.03 },
+  lightSnow: { sunny: 0.15, cloudy: 0.25, lightSnow: 0.35, blizzard: 0.2, extremeCold: 0.05 },
+  blizzard: { sunny: 0.05, cloudy: 0.1, lightSnow: 0.25, blizzard: 0.4, extremeCold: 0.2 },
+  extremeCold: { sunny: 0.02, cloudy: 0.05, lightSnow: 0.1, blizzard: 0.3, extremeCold: 0.53 }
+}
+
 export function useGame() {
   const temperature = ref(80)
   const heat = ref(50)
@@ -9,7 +60,8 @@ export function useGame() {
   const tools = ref(0)
   const isDay = ref(true)
   const dayCount = ref(1)
-  const isBlizzard = ref(false)
+  const currentWeather = ref('sunny')
+  const weatherDaysRemaining = ref(2)
   const gameOver = ref(false)
   const gameOverReason = ref('')
   const actionLog = ref([])
@@ -17,7 +69,6 @@ export function useGame() {
   const DAY_DURATION = 30000
   const NIGHT_DURATION = 20000
   const HEAT_CONSUMPTION_RATE = 2
-  const BLIZZARD_CHANCE = 0.15
 
   let dayNightTimer = null
   let nightConsumptionTimer = null
@@ -28,6 +79,9 @@ export function useGame() {
   const canMakeFire = computed(() => wood.value >= 3)
   const canHunt = computed(() => tools.value > 0)
   const huntSuccessRate = computed(() => 0.3 + tools.value * 0.15)
+  const isBlizzard = computed(() => currentWeather.value === 'blizzard' || currentWeather.value === 'extremeCold')
+  const weatherInfo = computed(() => WEATHER_TYPES[currentWeather.value])
+  const weatherMultiplier = computed(() => WEATHER_TYPES[currentWeather.value].multiplier)
 
   function addLog(message, type = 'info') {
     const timestamp = new Date().toLocaleTimeString()
@@ -52,7 +106,7 @@ export function useGame() {
   function consumeHeat() {
     if (gameOver.value) return
     
-    const multiplier = isBlizzard.value ? 2 : 1
+    const multiplier = weatherMultiplier.value
     const consumption = HEAT_CONSUMPTION_RATE * multiplier
     
     if (heat.value >= consumption) {
@@ -69,21 +123,54 @@ export function useGame() {
     checkGameOver()
   }
 
+  function rollNextWeather() {
+    const transitions = WEATHER_TRANSITIONS[currentWeather.value]
+    const rand = Math.random()
+    let cumulative = 0
+    
+    for (const [weather, prob] of Object.entries(transitions)) {
+      cumulative += prob
+      if (rand <= cumulative) {
+        return weather
+      }
+    }
+    return 'sunny'
+  }
+
+  function advanceWeather() {
+    weatherDaysRemaining.value--
+    if (weatherDaysRemaining.value <= 0) {
+      const nextWeather = rollNextWeather()
+      const oldWeather = currentWeather.value
+      currentWeather.value = nextWeather
+      
+      const weatherConfig = WEATHER_TYPES[nextWeather]
+      weatherDaysRemaining.value = Math.floor(Math.random() * (weatherConfig.maxDays - weatherConfig.minDays + 1)) + weatherConfig.minDays
+      
+      if (oldWeather !== nextWeather) {
+        const weatherName = weatherConfig.name
+        const weatherIcon = weatherConfig.icon
+        const multText = weatherConfig.multiplier > 1 
+          ? `消耗 x${weatherConfig.multiplier}` 
+          : weatherConfig.multiplier < 1 
+            ? `消耗 x${weatherConfig.multiplier}` 
+            : '正常消耗'
+        addLog(`${weatherIcon} 天气变化：${weatherName}（${multText}），持续 ${weatherDaysRemaining.value} 天`, 'weather')
+      }
+    }
+  }
+
   function startNightCycle() {
     addLog(`夜幕降临，第 ${dayCount.value} 天结束`, 'info')
     nightConsumptionTimer = setInterval(() => {
       consumeHeat()
     }, 1000)
-    
-    if (Math.random() < BLIZZARD_CHANCE) {
-      triggerBlizzard()
-    }
   }
 
   function startDayCycle() {
     dayCount.value++
+    advanceWeather()
     addLog(`天亮了，第 ${dayCount.value} 天开始`, 'success')
-    isBlizzard.value = false
     if (nightConsumptionTimer) {
       clearInterval(nightConsumptionTimer)
       nightConsumptionTimer = null
@@ -100,25 +187,22 @@ export function useGame() {
   }
 
   function triggerBlizzard() {
-    isBlizzard.value = true
+    currentWeather.value = 'blizzard'
+    weatherDaysRemaining.value = Math.floor(Math.random() * 2) + 1
     addLog('⚠️ 暴风雪来袭！所有消耗加倍！', 'danger')
   }
 
   function chopWood() {
     if (gameOver.value || isNight.value) return
     
-    const multiplier = isBlizzard.value ? 2 : 1
+    const multiplier = weatherMultiplier.value
     const tempCost = 5 * multiplier
     
     temperature.value = Math.max(0, temperature.value - tempCost)
     const woodGained = Math.floor(Math.random() * 3) + 2
     wood.value += woodGained
     
-    addLog(`砍柴：获得 ${woodGained} 木头，消耗 ${tempCost} 体温`, 'action')
-    
-    if (Math.random() < BLIZZARD_CHANCE * 0.5) {
-      triggerBlizzard()
-    }
+    addLog(`砍柴：获得 ${woodGained} 木头，消耗 ${tempCost.toFixed(1)} 体温`, 'action')
     
     checkGameOver()
   }
@@ -126,7 +210,7 @@ export function useGame() {
   function hunt() {
     if (gameOver.value || isNight.value) return
     
-    const multiplier = isBlizzard.value ? 2 : 1
+    const multiplier = weatherMultiplier.value
     const tempCost = 8 * multiplier
     
     temperature.value = Math.max(0, temperature.value - tempCost)
@@ -136,13 +220,9 @@ export function useGame() {
       const hideGained = Math.floor(Math.random() * 2) + 1
       food.value += foodGained
       hide.value += hideGained
-      addLog(`狩猎成功：获得 ${foodGained} 食物，${hideGained} 兽皮，消耗 ${tempCost} 体温`, 'success')
+      addLog(`狩猎成功：获得 ${foodGained} 食物，${hideGained} 兽皮，消耗 ${tempCost.toFixed(1)} 体温`, 'success')
     } else {
-      addLog(`狩猎失败：消耗 ${tempCost} 体温，空手而归`, 'warning')
-    }
-    
-    if (Math.random() < BLIZZARD_CHANCE * 0.5) {
-      triggerBlizzard()
+      addLog(`狩猎失败：消耗 ${tempCost.toFixed(1)} 体温，空手而归`, 'warning')
     }
     
     checkGameOver()
@@ -155,7 +235,7 @@ export function useGame() {
       return
     }
     
-    const multiplier = isBlizzard.value ? 2 : 1
+    const multiplier = weatherMultiplier.value
     const tempCost = 6 * multiplier
     
     wood.value -= 2
@@ -163,7 +243,7 @@ export function useGame() {
     tools.value += 1
     temperature.value = Math.max(0, temperature.value - tempCost)
     
-    addLog(`制作工具：获得 1 工具，消耗 ${tempCost} 体温`, 'success')
+    addLog(`制作工具：获得 1 工具，消耗 ${tempCost.toFixed(1)} 体温`, 'success')
     checkGameOver()
   }
 
@@ -229,6 +309,8 @@ export function useGame() {
       tools: tools.value,
       isDay: isDay.value,
       dayCount: dayCount.value,
+      currentWeather: currentWeather.value,
+      weatherDaysRemaining: weatherDaysRemaining.value,
       isBlizzard: isBlizzard.value,
       savedAt: Date.now()
     }
@@ -253,7 +335,15 @@ export function useGame() {
       tools.value = gameState.tools
       isDay.value = gameState.isDay
       dayCount.value = gameState.dayCount
-      isBlizzard.value = gameState.isBlizzard
+      
+      if (gameState.currentWeather !== undefined) {
+        currentWeather.value = gameState.currentWeather
+        weatherDaysRemaining.value = gameState.weatherDaysRemaining || 1
+      } else {
+        currentWeather.value = gameState.isBlizzard ? 'blizzard' : 'sunny'
+        weatherDaysRemaining.value = 1
+      }
+      
       gameOver.value = false
       gameOverReason.value = ''
       actionLog.value = []
@@ -306,7 +396,8 @@ export function useGame() {
     tools.value = 0
     isDay.value = true
     dayCount.value = 1
-    isBlizzard.value = false
+    currentWeather.value = 'sunny'
+    weatherDaysRemaining.value = Math.floor(Math.random() * 2) + 1
     gameOver.value = false
     gameOverReason.value = ''
     actionLog.value = []
@@ -337,6 +428,10 @@ export function useGame() {
     isNight,
     dayCount,
     isBlizzard,
+    currentWeather,
+    weatherInfo,
+    weatherMultiplier,
+    weatherDaysRemaining,
     gameOver,
     gameOverReason,
     actionLog,
