@@ -62,6 +62,7 @@ export function useGame() {
   const dayCount = ref(1)
   const currentWeather = ref('sunny')
   const weatherDaysRemaining = ref(2)
+  const dayNightStartTime = ref(Date.now())
   const gameOver = ref(false)
   const gameOverReason = ref('')
   const actionLog = ref([])
@@ -73,6 +74,7 @@ export function useGame() {
   let dayNightTimer = null
   let nightConsumptionTimer = null
   let autoSaveTimer = null
+  let dayNightTimeout = null
 
   const isNight = computed(() => !isDay.value)
   const isDanger = computed(() => temperature.value < 30)
@@ -82,6 +84,11 @@ export function useGame() {
   const isBlizzard = computed(() => currentWeather.value === 'blizzard' || currentWeather.value === 'extremeCold')
   const weatherInfo = computed(() => WEATHER_TYPES[currentWeather.value])
   const weatherMultiplier = computed(() => WEATHER_TYPES[currentWeather.value].multiplier)
+  const dayNightRemaining = computed(() => {
+    const duration = isDay.value ? DAY_DURATION : NIGHT_DURATION
+    const elapsed = Date.now() - dayNightStartTime.value
+    return Math.max(0, duration - elapsed)
+  })
 
   function addLog(message, type = 'info') {
     const timestamp = new Date().toLocaleTimeString()
@@ -179,6 +186,9 @@ export function useGame() {
 
   function toggleDayNight() {
     isDay.value = !isDay.value
+    dayNightStartTime.value = Date.now()
+    stopTimers()
+    startTimers()
     if (isDay.value) {
       startDayCycle()
     } else {
@@ -274,10 +284,31 @@ export function useGame() {
     addLog(`进食：体温恢复 ${tempGained}`, 'success')
   }
 
-  function startTimers() {
-    dayNightTimer = setInterval(() => {
-      toggleDayNight()
-    }, isDay.value ? DAY_DURATION : NIGHT_DURATION)
+  function startTimers(remainingTime = null) {
+    if (dayNightTimer) {
+      clearInterval(dayNightTimer)
+      dayNightTimer = null
+    }
+    if (dayNightTimeout) {
+      clearTimeout(dayNightTimeout)
+      dayNightTimeout = null
+    }
+    if (autoSaveTimer) {
+      clearInterval(autoSaveTimer)
+    }
+    
+    if (remainingTime !== null && remainingTime > 0) {
+      dayNightStartTime.value = Date.now() - ((isDay.value ? DAY_DURATION : NIGHT_DURATION) - remainingTime)
+      dayNightTimeout = setTimeout(() => {
+        dayNightTimeout = null
+        toggleDayNight()
+      }, remainingTime)
+    } else {
+      dayNightStartTime.value = Date.now()
+      dayNightTimer = setInterval(() => {
+        toggleDayNight()
+      }, isDay.value ? DAY_DURATION : NIGHT_DURATION)
+    }
     
     autoSaveTimer = setInterval(() => {
       saveGame('auto')
@@ -288,6 +319,10 @@ export function useGame() {
     if (dayNightTimer) {
       clearInterval(dayNightTimer)
       dayNightTimer = null
+    }
+    if (dayNightTimeout) {
+      clearTimeout(dayNightTimeout)
+      dayNightTimeout = null
     }
     if (nightConsumptionTimer) {
       clearInterval(nightConsumptionTimer)
@@ -311,6 +346,7 @@ export function useGame() {
       dayCount: dayCount.value,
       currentWeather: currentWeather.value,
       weatherDaysRemaining: weatherDaysRemaining.value,
+      dayNightRemaining: dayNightRemaining.value,
       isBlizzard: isBlizzard.value,
       savedAt: Date.now()
     }
@@ -344,12 +380,14 @@ export function useGame() {
         weatherDaysRemaining.value = 1
       }
       
+      const savedRemaining = gameState.dayNightRemaining !== undefined ? gameState.dayNightRemaining : null
+      
       gameOver.value = false
       gameOverReason.value = ''
       actionLog.value = []
       
       stopTimers()
-      startTimers()
+      startTimers(savedRemaining)
       
       if (!isDay.value) {
         startNightCycle()
@@ -398,9 +436,12 @@ export function useGame() {
     dayCount.value = 1
     currentWeather.value = 'sunny'
     weatherDaysRemaining.value = Math.floor(Math.random() * 2) + 1
+    dayNightStartTime.value = Date.now()
     gameOver.value = false
     gameOverReason.value = ''
     actionLog.value = []
+    
+    localStorage.removeItem('snowSurvival_auto')
     
     stopTimers()
     startTimers()
@@ -409,8 +450,11 @@ export function useGame() {
   }
 
   onMounted(() => {
-    startTimers()
-    addLog('欢迎来到雪地生存！白天收集资源，夜晚保持温暖。', 'info')
+    const loaded = loadGame('auto')
+    if (!loaded) {
+      startTimers()
+      addLog('欢迎来到雪地生存！白天收集资源，夜晚保持温暖。', 'info')
+    }
   })
 
   onUnmounted(() => {
